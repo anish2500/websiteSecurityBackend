@@ -4,6 +4,7 @@ import { uploadProfilePicture } from "../middlewares/upload.middleware";
 import { authorizedMiddleware } from "../middlewares/authorization.middleware";
 import { loginLimiter, registerLimiter, passwordResetLimiter, changePasswordLimiter } from "../middlewares/rate-limit.middleware";
 
+
 const authController = new AuthController();
 const router = Router();
 
@@ -14,6 +15,8 @@ router.post("/login", loginLimiter,  authController.login.bind(authController));
 // Profile management routes (using controller methods)
 router.get("/profile", authorizedMiddleware, authController.getProfile.bind(authController));
 router.put("/profile", authorizedMiddleware, uploadProfilePicture.single("profilePicture"), authController.updateProfile.bind(authController));
+router.get("/profile/export", authorizedMiddleware, authController.exportProfileData);
+router.post("/profile/import", authorizedMiddleware, authController.importProfileData);
 
 
 router.post("/request-password-reset", passwordResetLimiter,  authController.sendResetPasswordEmail);

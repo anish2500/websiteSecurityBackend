@@ -6,6 +6,9 @@ import { verifyCaptcha } from "../utils/captch.util";
 import { UserRepository } from "../repositories/user.repository";
 import { generateBackupCodes, generateMfaSecret, generateQrCodeDataUrl } from "../utils/mfa.util";
 import { logActivity } from "../utils/activity-logger.util";
+import { sanitizeUser } from "../utils/sanitize-user.util";
+
+
 
 const userService = new UserService();
 const userRepository = new UserRepository();
@@ -35,7 +38,7 @@ export class AuthController {
             return res.status(201).json({
                 success: true,
                 message: "User registered successfully",
-                data: newUser
+                data: sanitizeUser(newUser)
             });
 
         } catch (error: any) {
@@ -88,7 +91,7 @@ export class AuthController {
                 message: "Login successful",
                 accessToken: result.accessToken,
                 refreshToken: result.refreshToken, 
-                data: result.user
+                data: sanitizeUser(result.user)
             });
 
         } catch (error: any) {
@@ -113,7 +116,7 @@ export class AuthController {
             const user = await userService.getUserById(userId);
             return res.status(200).json({
                 success: true,
-                data: user,
+                data: sanitizeUser(user),
                 message: "User Profile fetched successfully"
             });
         } catch (error: any) {
@@ -148,7 +151,7 @@ export class AuthController {
             const updatedUser = await userService.updateUser(userId, parsedData.data);
             return res.status(200).json({
                 success: true,
-                data: updatedUser,
+                data: sanitizeUser(updatedUser),
                 message: "User profile updated successfully"
             });
         } catch (error: any) {
@@ -159,6 +162,34 @@ export class AuthController {
         }
     }
 
+    exportProfileData = async (req: Request, res: Response) => {
+    try {
+        const userId = (req as any).user?.id;
+        const user = await userService.getUserById(userId);
+        const safeData = sanitizeUser(user);
+        res.setHeader("Content-Disposition", 'attachment; filename="my-profile-data.json"');
+        res.setHeader("Content-Type", "application/json");
+        return res.status(200).send(JSON.stringify(safeData, null, 2));
+    } catch (error: any) {
+        return res.status(error.statusCode || 500).json({ success: false, message: error.message || "Internal Server Error" });
+    }
+}
+
+importProfileData = async (req: Request, res: Response) => {
+    try {
+        const userId = (req as any).user?.id;
+        const parsedData = UpdateUserDto.safeParse(req.body);
+        if (!parsedData.success) {
+            return res.status(400).json({ success: false, message: "Validation Error", errors: parsedData.error.flatten().fieldErrors });
+        }
+        const updatedUser = await userService.updateUser(userId, parsedData.data);
+        return res.status(200).json({ success: true, data: sanitizeUser(updatedUser), message: "Profile imported successfully" });
+    } catch (error: any) {
+        return res.status(error.statusCode || 500).json({ success: false, message: error.message || "Internal Server Error" });
+    }
+}
+
+
      async sendResetPasswordEmail(req: Request, res: Response) {
         try {
             const email = req.body.email;
@@ -166,7 +197,7 @@ export class AuthController {
             await logActivity(user._id.toString(), "PASSWORD_RESET_REQUESTED", req);
             return res.status(200).json(
                 { success: true,
-                    data: user,
+                    data: sanitizeUser(user),
                     message: "If the email is registered, a reset link has been sent." }
             );
         } catch (error: Error | any) {
@@ -251,7 +282,7 @@ mfaChallenge = async (req: Request, res: Response) => {
             return res.status(400).json({ success: false, message: "Validation Error", errors: parsed.error.flatten().fieldErrors });
         }
         const { accessToken, refreshToken, user } = await userService.verifyMfaChallenge(parsed.data.mfaChallengeToken, parsed.data.token, getClientUserAgent(req));
-        return res.status(200).json({ success: true, message: "Login successful", accessToken, refreshToken, data: user });
+        return res.status(200).json({ success: true, message: "Login successful", accessToken, refreshToken, data:sanitizeUser(user) });
     } catch (error: any) {
         return res.status(error.statusCode || 500).json({ success: false, message: error.message || "Internal Server Error" });
     }
@@ -321,7 +352,7 @@ magicLogin = async (req: Request, res: Response) =>{
         const { accessToken, refreshToken, user} = await userService.verifyMagicLink(parsed.data.token);
         await logActivity(user._id.toString(), "MAGIC_LOGIN_SUCCESS", req);
 
-        return res.status(200).json({ success: true, message: "Login successful", accessToken, refreshToken, data: user});
+        return res.status(200).json({ success: true, message: "Login successful", accessToken, refreshToken, data: sanitizeUser(user)});
     } catch (error: any){
         return res.status(error.statusCode || 500).json({ success: false, message: error.message || "Internal server error"});
     }
